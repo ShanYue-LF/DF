@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>东方Project - 幻想乡轮回录 (回合制肉鸽)</title>
+    <style>
+        :root {
+            --bg: #1a0a2e;
+            --panel: #1e1233;
+            --gold: #d4a574;
+            --red: #e74c3c;
+            --blue: #5b9bd5;
+            --green: #27ae60;
+            --purple: #8e44ad;
+            --text: #e8d5f5;
+            --text-dim: #9b8eab;
+            --border: #3d2a5c;
+            --highlight: #f0c060;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0d0015;
+            font-family: 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            background-image:
+                radial-gradient(ellipse at 50% 30%, rgba(120, 40, 180, 0.15) 0%, transparent 60%),
+                radial-gradient(ellipse at 20% 80%, rgba(40, 80, 180, 0.1) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 70%, rgba(180, 40, 80, 0.1) 0%, transparent 50%);
+        }
+
+        #game-container {
+            width: 960px;
+            height: 640px;
+            background: var(--bg);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 0 60px rgba(100, 40, 180, 0.3), 0 0 120px rgba(80, 20, 140, 0.15), inset 0 0 80px rgba(0, 0, 0, 0.3);
+        }
+
+        #danmaku-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 5;
+        }
+        .screen.active {
+            display: flex;
+        }
+
+        /* 地图界面 */
+        #map-screen {
+            flex-direction: column;
+            justify-content: flex-start;
+            align-items: stretch;
+            background: rgba(8, 2, 18, 0.95);
+        }
+        #map-header {
+            z-index: 20;
+            background: rgba(8, 2, 18, 0.85);
+            padding: 8px 16px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 30px;
+            min-height: 44px;
+            flex-shrink: 0;
+        }
+        #map-scroll {
+            flex: 1;
+            overflow-y: auto;
+            position: relative;
+            scroll-behavior: smooth;
+        }
+        #map-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        #map-scroll::-webkit-scrollbar-track {
+            background: #1a0a2e;
+        }
+        #map-scroll::-webkit-scrollbar-thumb {
+            background: #4a3070;
+            border-radius: 4px;
+        }
+        .map-info {
+            font-size: 14px;
+            color: var(--text);
+            letter-spacing: 2px;
+        }
+        .map-legend {
+            display: flex;
+            gap: 18px;
+            font-size: 11px;
+            color: var(--text-dim);
+        }
+        .map-legend span {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        /* 地图节点 */
+        .map-node {
+            position: absolute;
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            border: 3px solid #555;
+            background: #1a1030;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            transition: all 0.3s;
+            z-index: 5;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+            transform: translate(-50%, -50%);
+        }
+        .map-node.available {
+            border-color: #8b6fc0;
+            background: #2a1a50;
+            animation: nodePulse 2s ease-in-out infinite;
+            cursor: pointer;
+        }
+        .map-node.available:hover {
+            border-color: var(--highlight);
+            box-shadow: 0 0 25px rgba(240, 192, 96, 0.6);
+            transform: translate(-50%, -50%) scale(1.15);
+            z-index: 10;
+        }
+        .map-node.completed {
+            border-color: #4a8a4a;
+            background: #1a3020;
+            opacity: 0.8;
+            cursor: default;
+        }
+        .map-node.current {
+            border-color: var(--highlight);
+            box-shadow: 0 0 20px rgba(240, 192, 96, 0.7);
+            animation: nodeGlow 1s ease-in-out infinite;
+        }
+        .map-node.locked {
+            border-color: #333;
+            background: #0f0a1a;
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .map-node.boss {
+            border-color: #c0392b;
+            background: #2a1015;
+            width: 62px;
+            height: 62px;
+            font-size: 26px;
+            box-shadow: 0 0 20px rgba(200, 40, 40, 0.5);
+        }
+        @keyframes nodePulse {
+            0%,
+            100% {
+                box-shadow: 0 0 8px rgba(140, 100, 200, 0.4);
+            }
+            50% {
+                box-shadow: 0 0 18px rgba(160, 120, 220, 0.7);
+            }
+        }
+        @keyframes nodeGlow {
+            0%,
+            100% {
+                box-shadow: 0 0 15px rgba(240, 192, 96, 0.5);
+            }
+            50% {
+                box-shadow: 0 0 28px rgba(255, 210, 120, 0.9);
+            }
+        }
+
+        /* 标题等 */
+        .title-main {
+            font-size: 42px;
+            font-weight: bold;
+            color: var(--highlight);
+            text-shadow: 0 0 30px rgba(240, 192, 96, 0.6), 0 0 60px rgba(200, 140, 60, 0.4);
+            letter-spacing: 4px;
+            margin-bottom: 6px;
+            animation: titleGlow 2s ease-in-out infinite;
+        }
+        @keyframes titleGlow {
+            0%,
+            100% {
+                text-shadow: 0 0 30px rgba(240, 192, 96, 0.6), 0 0 60px rgba(200, 140, 60, 0.4);
+            }
+            50% {
+                text-shadow: 0 0 45px rgba(255, 210, 120, 0.9), 0 0 80px rgba(220, 160, 70, 0.6);
+            }
+        }
+        .title-sub {
+            font-size: 16px;
+            color: var(--text-dim);
+            letter-spacing: 6px;
+            margin-bottom: 40px;
+        }
+        .btn {
+            padding: 12px 40px;
+            font-size: 18px;
+            background: linear-gradient(135deg, #3d1f6d, #5b2d8e);
+            color: var(--text);
+            border: 2px solid #6b3fa0;
+            border-radius: 25px;
+            cursor: pointer;
+            letter-spacing: 2px;
+            transition: all 0.3s;
+            font-family: inherit;
+        }
+        .btn:hover {
+            background: linear-gradient(135deg, #5b2d8e, #7b3fb0);
+            border-color: #9b5fc0;
+            box-shadow: 0 0 25px rgba(140, 60, 200, 0.5);
+            transform: translateY(-2px);
+        }
+        .btn:active {
+            transform: scale(0.96);
+        }
+        .btn-sm {
+            padding: 8px 20px;
+            font-size: 14px;
+            letter-spacing: 1px;
+        }
+
+        /* 角色选择 */
+        #char-select-screen {
+            background: rgba(10, 2, 20, 0.95);
+        }
+        .char-select-title {
+            font-size: 28px;
+            color: var(--highlight);
+            letter-spacing: 3px;
+            margin-bottom: 25px;
+        }
+        .char-cards {
+            display: flex;
+            gap: 30px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .char-card {
+            width: 240px;
+            padding: 20px;
+            background: var(--panel);
+            border: 2px solid var(--border);
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-align: center;
+        }
+        .char-card:hover {
+            border-color: var(--highlight);
+            box-shadow: 0 0 30px rgba(240, 192, 96, 0.3);
+            transform: translateY(-4px);
+        }
+        .char-avatar {
+            font-size: 64px;
+            margin-bottom: 10px;
+            display: block;
+        }
+        .char-name {
+            font-size: 20px;
+            color: var(--text);
+            font-weight: bold;
+            letter-spacing: 2px;
+        }
+        .char-desc {
+            font-size: 12px;
+            color: var(--text-dim);
+            margin: 6px 0 10px;
+        }
+        .char-stats {
+            font-size: 11px;
+            color: var(--text-dim);
+            line-height: 1.6;
+        }
+        .char-stats span {
+            color: var(--highlight);
+        }
+
+        /* 战斗 */
+        #battle-screen {
+            background: rgba(8, 2, 18, 0.97);
+            flex-direction: row;
+            flex-wrap: wrap;
+        }
+        .battle-arena {
+            position: relative;
+            width: 100%;
+            height: 340px;
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            padding: 20px 40px;
+        }
+        .battle-entity {
+            text-align: center;
+            z-index: 6;
+            position: relative;
+        }
+        .battle-sprite {
+            font-size: 80px;
+            display: block;
+            transition: transform 0.3s;
+            filter: drop-shadow(0 0 15px rgba(200, 180, 255, 0.4));
+        }
+        .battle-sprite.hit {
+            animation: hitShake 0.4s ease-out;
+            filter: drop-shadow(0 0 25px rgba(255, 60, 60, 0.9));
+        }
+        @keyframes hitShake {
+            0%,
+            100% {
+                transform: translateX(0);
+            }
+            20% {
+                transform: translateX(-8px);
+            }
+            40% {
+                transform: translateX(8px);
+            }
+            60% {
+                transform: translateX(-5px);
+            }
+            80% {
+                transform: translateX(5px);
+            }
+        }
+        .battle-name {
+            font-size: 15px;
+            color: var(--text);
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+        .battle-hp-bar {
+            width: 180px;
+            height: 10px;
+            background: #333;
+            border-radius: 5px;
+            margin: 5px auto;
+            overflow: hidden;
+            border: 1px solid #555;
+        }
+        .battle-hp-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #c0392b, #e74c3c);
+            transition: width 0.5s ease;
+            border-radius: 4px;
+        }
+        .battle-mp-bar {
+            width: 120px;
+            height: 6px;
+            background: #222;
+            border-radius: 3px;
+            margin: 3px auto;
+            overflow: hidden;
+            border: 1px solid #444;
+        }
+        .battle-mp-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #2980b9, #5b9bd5);
+            transition: width 0.5s ease;
+            border-radius: 3px;
+        }
+        .battle-stat-text {
+            font-size: 10px;
+            color: var(--text-dim);
+        }
+        .battle-log {
+            position: absolute;
+            top: 10px;
+            right: 15px;
+            font-size: 12px;
+            color: var(--highlight);
+            background: rgba(0, 0, 0, 0.6);
+            padding: 4px 10px;
+            border-radius: 10px;
+            z-index: 15;
+            pointer-events: none;
+            animation: logFade 2s forwards;
+        }
+        @keyframes logFade {
+            0% {
+                opacity: 1;
+                top: 10px;
+            }
+            70% {
+                opacity: 0.7;
+                top: -10px;
+            }
+            100% {
+                opacity: 0;
+                top: -24px;
+            }
+        }
+        .battle-controls {
+            width: 100%;
+            height: 300px;
+            background: var(--panel);
+            border-top: 2px solid var(--border);
+            padding: 15px 25px;
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            align-content: flex-start;
+        }
+        .battle-actions {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            width: 100%;
+        }
+        .skill-card {
+            padding: 14px 18px;
+            background: linear-gradient(135deg, #1e1040, #2a1550);
+            border: 2px solid #4a3070;
+            border-radius: 10px;
+            cursor: pointer;
+            color: var(--text);
+            text-align: center;
+            min-width: 110px;
+            transition: all 0.25s;
+            position: relative;
+        }
+        .skill-card:hover {
+            border-color: #8b6fc0;
+            box-shadow: 0 0 20px rgba(120, 60, 200, 0.4);
+            transform: translateY(-3px);
+        }
+        .skill-card.disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+        .skill-card .skill-name {
+            font-weight: bold;
+            font-size: 14px;
+            letter-spacing: 1px;
+        }
+        .skill-card .skill-cost {
+            font-size: 10px;
+            color: #5b9bd5;
+            margin-top: 3px;
+        }
+        .skill-card .skill-type {
+            position: absolute;
+            top: -8px;
+            right: -6px;
+            font-size: 9px;
+            background: #e74c3c;
+            color: #fff;
+            padding: 2px 7px;
+            border-radius: 8px;
+            letter-spacing: 1px;
+        }
+        .skill-card .skill-type.spell {
+            background: #8e44ad;
+        }
+        .buff-list {
+            display: flex;
+            gap: 4px;
+            margin-top: 3px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .buff-icon {
+            font-size: 11px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 2px 6px;
+            border-radius: 8px;
+            border: 1px solid #555;
+            color: #f0c060;
+        }
+        .buff-icon.debuff {
+            color: #e74c3c;
+            border-color: #a04040;
+        }
+
+        /* 房间 */
+        #room-screen {
+            background: rgba(8, 2, 18, 0.95);
+            text-align: center;
+            padding: 30px;
+        }
+        .room-title {
+            font-size: 26px;
+            color: var(--highlight);
+            letter-spacing: 3px;
+            margin-bottom: 12px;
+        }
+        .room-desc {
+            font-size: 14px;
+            color: var(--text-dim);
+            margin-bottom: 20px;
+            max-width: 500px;
+            line-height: 1.6;
+        }
+        .room-options {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .artifact-card {
+            width: 180px;
+            padding: 14px;
+            background: #1e1035;
+            border: 2px solid #4a3070;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-align: center;
+        }
+        .artifact-card:hover {
+            border-color: #f0c060;
+            box-shadow: 0 0 20px rgba(240, 192, 96, 0.3);
+        }
+        .artifact-icon {
+            font-size: 36px;
+        }
+        .artifact-name {
+            font-size: 14px;
+            color: var(--text);
+            font-weight: bold;
+            margin: 5px 0;
+        }
+        .artifact-desc {
+            font-size: 10px;
+            color: var(--text-dim);
+        }
+
+        .result-title {
+            font-size: 38px;
+            font-weight: bold;
+            letter-spacing: 4px;
+            margin-bottom: 15px;
+        }
+        .result-title.victory {
+            color: #f0c060;
+            text-shadow: 0 0 40px rgba(240, 192, 96, 0.7);
+        }
+        .result-title.defeat {
+            color: #e74c3c;
+            text-shadow: 0 0 40px rgba(200, 40, 40, 0.6);
+        }
+
+        .particle {
+            position: absolute;
+            pointer-events: none;
+            z-index: 25;
+            font-size: 14px;
+            animation: particleFly 1.2s ease-out forwards;
+        }
+        @keyframes particleFly {
+            0% {
+                opacity: 1;
+                transform: translate(0, 0) scale(1);
+            }
+            100% {
+                opacity: 0;
+                transform: translate(var(--dx), var(--dy)) scale(0.2);
+            }
+        }
+        .screen-flash {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 30;
+            animation: flash 0.35s ease-out forwards;
+        }
+        @keyframes flash {
+            0% {
+                background: rgba(255, 255, 255, 0.5);
+            }
+            100% {
+                background: transparent;
+            }
+        }
+
+        @media (max-width: 980px) {
+            #game-container {
+                width: 100vw;
+                height: 100vh;
+                border-radius: 0;
+                border: none;
+            }
+            .char-cards {
+                gap: 15px;
+            }
+            .char-card {
+                width: 180px;
+                padding: 14px;
+            }
+            .char-avatar {
+                font-size: 44px;
+            }
+            .battle-sprite {
+                font-size: 50px;
+            }
+            .battle-hp-bar {
+                width: 120px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="danmaku-canvas"></canvas>
+
+        <div id="title-screen" class="screen active">
+            <div class="title-main">幻想郷轮回录</div>
+            <div class="title-sub">TOUHOU PROJECT · ROGUELIKE</div>
+            <button class="btn" onclick="Game.startNewGame()">开 始 探 索</button>
+            <div style="margin-top:20px;font-size:11px;color:var(--text-dim);">回合制肉鸽 · 弹幕战斗 · 符卡系统</div>
+        </div>
+
+        <div id="char-select-screen" class="screen">
+            <div class="char-select-title">选择你的自机</div>
+            <div class="char-cards" id="char-cards"></div>
+        </div>
+
+        <div id="map-screen" class="screen">
+            <div id="map-header">
+                <div class="map-info" id="map-floor-info">📍 第 1 层 · 选择前进路线</div>
+                <div class="map-legend">
+                    <span>⚔️战斗</span><span>💤休息</span><span>🛒商店</span><span>📦宝箱</span><span>❓事件</span><span>👹BOSS</span>
+                </div>
+            </div>
+            <div id="map-scroll"></div>
+        </div>
+
+        <div id="battle-screen" class="screen">
+            <div class="battle-arena" id="battle-arena"></div>
+            <div class="battle-controls" id="battle-controls"></div>
+        </div>
+
+        <div id="room-screen" class="screen"></div>
+        <div id="result-screen" class="screen"></div>
+    </div>
+
+    <script>
+        const Game = {
+            _state: 'title',
+            _player: null,
+            _artifacts: [],
+            _mapNodes: [],
+            _mapConnections: [], // 显式连接：[{fromIdx, toIdx}]
+            _currentMapRow: -1,
+            _currentNodeIndex: -1,
+            _turnCount: 0,
+            _floorLevel: 1,
+            _gold: 50,
+
+            ROOM_TYPES: {
+                BATTLE: 'battle',
+                REST: 'rest',
+                SHOP: 'shop',
+                TREASURE: 'treasure',
+                EVENT: 'event',
+                BOSS: 'boss',
+                START: 'start'
+            },
+
+            startNewGame() {
+                this._artifacts = [];
+                this._gold = 50;
+                this._turnCount = 0;
+                this._floorLevel = 1;
+                this._currentMapRow = -1;
+                this._currentNodeIndex = -1;
+                this._mapConnections = [];
+                this.setState('charSelect');
+                this.renderCharSelect();
+            },
+
+            setState(state) {
+                this._state = state;
+                document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+                const map = {
+                    'title': 'title-screen',
+                    'charSelect': 'char-select-screen',
+                    'map': 'map-screen',
+                    'battle': 'battle-screen',
+                    'room': 'room-screen',
+                    'result': 'result-screen'
+                };
+                const id = map[state];
+                if (id) document.getElementById(id).classList.add('active');
+                if (state === 'battle') this._initDanmakuCanvas();
+            },
+
+            renderCharSelect() {
+                const chars = [
+                    { id: 'reimu', name: '博丽灵梦', avatar: '🏯', desc: '博丽神社的巫女，均衡的战斗风格。', hp: 110, mp: 55,
+                        atk: 13, def: 9, spd: 10, skills: ['fantasy_seal', 'yin_yang_orb', 'divine_barrier'],
+                    color: '#e74c3c' },
+                    { id: 'marisa', name: '雾雨魔理沙', avatar: '🧹', desc: '普通的魔法使，火力即正义。', hp: 85, mp: 75, atk: 19,
+                        def: 5, spd: 8, skills: ['master_spark', 'stardust_reverie', 'magic_boost'],
+                    color: '#f0c060' },
+                    { id: 'sakuya', name: '十六夜咲夜', avatar: '🕐', desc: '红魔馆的女仆长，操控时间。', hp: 95, mp: 60, atk: 15,
+                        def: 7, spd: 14, skills: ['time_stop', 'knife_barrage', 'silver_blade'], color: '#5b9bd5' },
+                ];
+                document.getElementById('char-cards').innerHTML = chars.map(c => `
+                    <div class="char-card" onclick="Game.selectCharacter('${c.id}')">
+                        <span class="char-avatar">${c.avatar}</span>
+                        <div class="char-name" style="color:${c.color}">${c.name}</div>
+                        <div class="char-desc">${c.desc}</div>
+                        <div class="char-stats">
+                            ❤<span>${c.hp}</span> 💎<span>${c.mp}</span> ⚔<span>${c.atk}</span><br>
+                            🛡<span>${c.def}</span> 💨<span>${c.spd}</span>
+                        </div>
+                    </div>`).join('');
+            },
+
+            selectCharacter(charId) {
+                const t = {
+                    'reimu': { name: '博丽灵梦', avatar: '🏯', hp: 110, maxHp: 110, mp: 55, maxMp: 55, atk: 13, def: 9,
+                        spd: 10, skills: ['fantasy_seal', 'yin_yang_orb', 'divine_barrier'], color: '#e74c3c' },
+                    'marisa': { name: '雾雨魔理沙', avatar: '🧹', hp: 85, maxHp: 85, mp: 75, maxMp: 75, atk: 19, def: 5,
+                        spd: 8, skills: ['master_spark', 'stardust_reverie', 'magic_boost'], color: '#f0c060' },
+                    'sakuya': { name: '十六夜咲夜', avatar: '🕐', hp: 95, maxHp: 95, mp: 60, maxMp: 60, atk: 15, def: 7,
+                        spd: 14, skills: ['time_stop', 'knife_barrage', 'silver_blade'], color: '#5b9bd5' },
+                };
+                this._player = { ...t[charId], buffs: [], debuffs: [], shield: 0, alive: true };
+                this.generateMap();
+                this.setState('map');
+                this.renderMap();
+            },
+
+            // ============ 核心改动：地图生成与显式连线 ============
+            generateMap() {
+                const rows = 7;
+                const cols = 3;
+                this._mapNodes = [];
+                this._mapConnections = [];
+                this._currentMapRow = 0;
+
+                // Row 0: 起点
+                const startNode = { row: 0, col: 1, type: this.ROOM_TYPES.START, completed: true, available: false,
+                    locked: false };
+                this._mapNodes.push(startNode);
+
+                // Rows 1-5: 生成节点
+                for (let row = 1; row <= 5; row++) {
+                    const numNodes = row <= 2 ? 2 : 3;
+                    const usedCols = new Set();
+                    for (let n = 0; n < numNodes; n++) {
+                        let col;
+                        do { col = Math.floor(Math.random() * cols); } while (usedCols.has(col));
+                        usedCols.add(col);
+                        const r = Math.random();
+                        let type;
+                        if (row === 5 && col === 1) type = this.ROOM_TYPES.REST;
+                        else if (r < 0.45) type = this.ROOM_TYPES.BATTLE;
+                        else if (r < 0.6) type = this.ROOM_TYPES.TREASURE;
+                        else if (r < 0.78) type = this.ROOM_TYPES.REST;
+                        else if (r < 0.92) type = this.ROOM_TYPES.SHOP;
+                        else type = this.ROOM_TYPES.EVENT;
+                        this._mapNodes.push({ row, col, type, completed: false, available: false, locked: true });
+                    }
+                }
+
+                // Row 6: Boss
+                const bossNode = { row: 6, col: 1, type: this.ROOM_TYPES.BOSS, completed: false, available: false,
+                    locked: true };
+                this._mapNodes.push(bossNode);
+
+                // ---- 显式建立连线 ----
+                // 对每一行，为每个节点随机选择下一行中"列差≤1"的节点建立连线
+                // 关键：只有被选中的节点才会有连线，不是所有相邻列都连通
+                for (let fromRow = 0; fromRow < 6; fromRow++) {
+                    const fromNodes = this._mapNodes.filter(n => n.row === fromRow);
+                    const toNodes = this._mapNodes.filter(n => n.row === fromRow + 1);
+
+                    fromNodes.forEach(from => {
+                        // 候选目标：列差 ≤ 1
+                        const candidates = toNodes.filter(to => Math.abs(to.col - from.col) <= 1);
+                        if (candidates.length === 0) return;
+
+                        // 随机选择要连接的目标（至少1个，最多全部）
+                        const connectCount = 1 + Math.floor(Math.random() * candidates.length);
+                        const shuffled = [...candidates].sort(() => Math.random() - 0.5);
+                        const selected = shuffled.slice(0, connectCount);
+
+                        selected.forEach(to => {
+                            this._mapConnections.push({
+                                fromIdx: this._mapNodes.indexOf(from),
+                                toIdx: this._mapNodes.indexOf(to),
+                            });
+                        });
+                    });
+                }
+
+                // 安全网：确保每个节点（除最后一行）至少有一条出边
+                for (let i = 0; i < this._mapNodes.length; i++) {
+                    const node = this._mapNodes[i];
+                    if (node.row >= 6) continue;
+                    const hasOut = this._mapConnections.some(c => c.fromIdx === i);
+                    if (!hasOut) {
+                        const toNodes = this._mapNodes.filter(n => n.row === node.row + 1 && Math.abs(n.col - node
+                            .col) <= 1);
+                        if (toNodes.length > 0) {
+                            const closest = toNodes.reduce((a, b) => Math.abs(a.col - node.col) < Math.abs(b.col -
+                                node.col) ? a : b);
+                            this._mapConnections.push({ fromIdx: i, toIdx: this._mapNodes.indexOf(closest) });
+                        }
+                    }
+                }
+
+                // 确保Boss行至少有一个入边
+                const bossIdx = this._mapNodes.findIndex(n => n.row === 6);
+                const hasBossIn = this._mapConnections.some(c => c.toIdx === bossIdx);
+                if (!hasBossIn) {
+                    const row5Nodes = this._mapNodes.filter(n => n.row === 5);
+                    if (row5Nodes.length > 0) {
+                        const closest = row5Nodes.reduce((a, b) => Math.abs(a.col - 1) < Math.abs(b.col - 1) ? a : b);
+                        this._mapConnections.push({ fromIdx: this._mapNodes.indexOf(closest), toIdx: bossIdx });
+                    }
+                }
+
+                this._updateMapAvailability();
+            },
+
+            // 只开放"当前节点有直接连线"的下一行节点
+            _updateMapAvailability() {
+                const currentRow = this._currentMapRow;
+
+                // 标记已完成
+                this._mapNodes.forEach(n => {
+                    if (n.row < currentRow) n.completed = true;
+                    if (n.row === currentRow && n.type === this.ROOM_TYPES.START) n.completed = true;
+                    // 重置锁定状态
+                    if (n.row > currentRow) {
+                        n.locked = true;
+                        n.available = false;
+                    }
+                });
+
+                // 找到当前节点
+                const currentNode = this._mapNodes.find(n =>
+                    n.row === currentRow && (n.completed || n.type === this.ROOM_TYPES.START)
+                );
+                if (!currentNode) return;
+                const currentIdx = this._mapNodes.indexOf(currentNode);
+
+                // 只开放有显式连线的节点
+                const outgoing = this._mapConnections.filter(c => c.fromIdx === currentIdx);
+                outgoing.forEach(conn => {
+                    const target = this._mapNodes[conn.toIdx];
+                    if (target && !target.completed) {
+                        target.locked = false;
+                        target.available = true;
+                    }
+                });
+            },
+
+            renderMap() {
+                const mapScroll = document.getElementById('map-scroll');
+                document.getElementById('map-floor-info').textContent = `📍 第 ${this._floorLevel} 层 · 仅可沿连线前进`;
+
+                const w = 960;
+                const rows = 7;
+                const colW = w / 3;
+                const rowH = 100;
+                const totalH = rows * rowH + 80;
+                const offsetY = 40;
+
+                // 节点坐标
+                const pos = {};
+                this._mapNodes.forEach(n => {
+                    pos[`${n.row}-${n.col}`] = { x: colW * (n.col + 0.5), y: offsetY + rowH * (n.row + 0.5) };
+                });
+
+                // ---- 只绘制显式连线的 SVG ----
+                let svgLines = '';
+                this._mapConnections.forEach(conn => {
+                    const from = this._mapNodes[conn.fromIdx];
+                    const to = this._mapNodes[conn.toIdx];
+                    if (!from || !to) return;
+                    const fp = pos[`${from.row}-${from.col}`];
+                    const tp = pos[`${to.row}-${to.col}`];
+                    if (!fp || !tp) return;
+                    const alpha = to.locked ? 0.15 : (to.available ? 0.75 : 0.3);
+                    const stroke = to.locked ? '#333' : (to.available ? '#b794f4' : '#555');
+                    svgLines +=
+                        `<line x1="${fp.x}" y1="${fp.y}" x2="${tp.x}" y2="${tp.y}" stroke="${stroke}" stroke-width="2.5" opacity="${alpha}"/>`;
+                });
+
+                // 节点 HTML
+                const icons = { start: '🏠', battle: '⚔️', rest: '💤', shop: '🛒', treasure: '📦', event: '❓', boss: '👹' };
+                const nodesHTML = this._mapNodes.map(n => {
+                    const p = pos[`${n.row}-${n.col}`];
+                    if (!p) return '';
+                    let cls = 'map-node';
+                    if (n.completed) cls += ' completed';
+                    else if (n.available) cls += ' available';
+                    else cls += ' locked';
+                    if (n.type === this.ROOM_TYPES.BOSS) cls += ' boss';
+                    if (n.row === this._currentMapRow && !n.completed && n.type !== this.ROOM_TYPES.START) cls +=
+                        ' current';
+                    const clickable = n.available && !n.completed;
+                    return `<div class="${cls}" style="left:${p.x}px;top:${p.y}px;"
+                                ${clickable ? `onclick="Game.selectMapNode(${n.row},${n.col})"` : ''}
+                                title="${n.type.toUpperCase()} (行${n.row}列${n.col})">${icons[n.type]||'●'}</div>`;
+                }).join('');
+
+                mapScroll.innerHTML = `
+                    <div style="position:relative;width:${w}px;height:${totalH}px;">
+                        <svg style="position:absolute;top:0;left:0;width:${w}px;height:${totalH}px;pointer-events:none;z-index:1;">
+                            ${svgLines}
+                        </svg>
+                        ${nodesHTML}
+                    </div>`;
+
+                // 滚动到当前行
+                const target = this._currentMapRow * rowH + offsetY - 150;
+                mapScroll.scrollTo({ top: Math.max(0, target), behavior: 'smooth' });
+            },
+
+            selectMapNode(row, col) {
+                const node = this._mapNodes.find(n => n.row === row && n.col === col);
+                if (!node || !node.available || node.completed) return;
+
+                this._currentMapRow = row;
+                this._currentNodeIndex = this._mapNodes.indexOf(node);
+                node.completed = true;
+                node.available = false;
+                this._updateMapAvailability();
+
+                switch (node.type) {
+                    case this.ROOM_TYPES.BATTLE:
+                        this.startBattle(false);
+                        break;
+                    case this.ROOM_TYPES.BOSS:
+                        this.startBattle(true);
+                        break;
+                    case this.ROOM_TYPES.REST:
+                        this.resolveRest();
+                        break;
+                    case this.ROOM_TYPES.SHOP:
+                        this.resolveShop();
+                        break;
+                    case this.ROOM_TYPES.TREASURE:
+                        this.resolveTreasure();
+                        break;
+                    case this.ROOM_TYPES.EVENT:
+                        this.resolveEvent();
+                        break;
+                    default:
+                        this.setState('map');
+                        this.renderMap();
+                }
+            },
+
+            // ============ 战斗系统（不变） ============
+            _battleState: null,
+            startBattle(isBoss) {
+                this._battleState = {
+                    isBoss,
+                    enemy: this._createEnemy(isBoss),
+                    playerTurn: true,
+                    turnLog: [],
+                    battleOver: false,
+                };
+                this.setState('battle');
+                this.renderBattle();
+            },
+            _createEnemy(isBoss) {
+                const bossNames = ['蕾米莉亚·斯卡雷特', '八云紫', '西行寺幽幽子', '风见幽香', '古明地恋'];
+                const eliteNames = ['魂魄妖梦', '铃仙·优昙华院', '东风谷早苗', '琪露诺(认真)', '露米娅'];
+                const normalNames = ['妖精', '毛玉', '怨灵', '河童', '鸦天狗'];
+                if (isBoss) {
+                    const name = bossNames[Math.floor(Math.random() * bossNames.length)];
+                    return { name, avatar: '👹', hp: 200 + this._floorLevel * 40, maxHp: 200 + this._floorLevel * 40, mp: 80,
+                        maxMp: 80, atk: 20 + this._floorLevel * 3, def: 10 + this._floorLevel * 2, spd: 7 + this
+                        ._floorLevel, skills: ['boss_danmaku', 'boss_spell', 'boss_curse'], buffs: [], debuffs: [],
+                        shield: 0, alive: true, isBoss: true, color: '#e74c3c' };
+                }
+                const name = Math.random() < 0.3 ? eliteNames[Math.floor(Math.random() * eliteNames.length)] : normalNames[
+                    Math.floor(Math.random() * normalNames.length)];
+                const isElite = eliteNames.includes(name);
+                return { name, avatar: isElite ? '😈' : '👾', hp: 50 + this._floorLevel * 18 + (isElite ? 35 : 0), maxHp: 50 +
+                        this._floorLevel * 18 + (isElite ? 35 : 0), mp: 30, maxMp: 30, atk: 9 + this._floorLevel * 2 + (
+                            isElite ? 5 : 0), def: 4 + this._floorLevel + (isElite ? 3 : 0), spd: 5 + Math.floor(Math
+                        .random() * 4), skills: ['danmaku_burst', 'basic_shot'], buffs: [], debuffs: [], shield: 0,
+                    alive: true, isBoss: false, color: '#d4a574' };
+            },
+            renderBattle() {
+                const arena = document.getElementById('battle-arena');
+                const ctrl = document.getElementById('battle-controls');
+                const bs = this._battleState;
+                const p = this._player;
+                const e = bs.enemy;
+                const hpP = (v, mx) => Math.max(0, (v / mx) * 100);
+                const pB = [...p.buffs, ...p.debuffs].map(b =>
+                    `<span class="buff-icon${b.isDebuff?' debuff':''}">${b.icon}${b.turns}</span>`).join('');
+                const eB = [...e.buffs, ...e.debuffs].map(b =>
+                    `<span class="buff-icon${b.isDebuff?' debuff':''}">${b.icon}${b.turns}</span>`).join('');
+                arena.innerHTML = `
+                    <div class="battle-entity">
+                        <span class="battle-sprite" id="player-sprite">${p.avatar}</span>
+                        <div class="battle-name" style="color:${p.color}">${p.name}</div>
+                        <div class="battle-hp-bar"><div class="battle-hp-fill" style="width:${hpP(p.hp,p.maxHp)}%"></div></div>
+                        <div class="battle-stat-text">❤${p.hp}/${p.maxHp} ${p.shield>0?'🛡+'+p.shield:''}</div>
+                        <div class="battle-mp-bar"><div class="battle-mp-fill" style="width:${hpP(p.mp,p.maxMp)}%"></div></div>
+                        <div class="battle-stat-text">💎${p.mp}/${p.maxMp}</div>
+                        <div class="buff-list">${pB}</div>
+                    </div>
+                    <div style="font-size:28px;color:var(--text-dim);">⚡VS⚡</div>
+                    <div class="battle-entity">
+                        <span class="battle-sprite" id="enemy-sprite">${e.avatar}</span>
+                        <div class="battle-name" style="color:${e.color}">${e.name}${e.isBoss?' ⚠️':''}</div>
+                        <div class="battle-hp-bar"><div class="battle-hp-fill" style="width:${hpP(e.hp,e.maxHp)}%"></div></div>
+                        <div class="battle-stat-text">❤${e.hp}/${e.maxHp} ${e.shield>0?'🛡+'+e.shield:''}</div>
+                        <div class="battle-mp-bar"><div class="battle-mp-fill" style="width:${hpP(e.mp,e.maxMp)}%"></div></div>
+                        <div class="battle-stat-text">💎${e.mp}/${e.maxMp}</div>
+                        <div class="buff-list">${eB}</div>
+                    </div>`;
+                if (bs.battleOver) {
+                    ctrl.innerHTML =
+                        `<div style="text-align:center;width:100%;padding:30px;"><div style="font-size:22px;color:${bs.playerWon?'#f0c060':'#e74c3c'};margin-bottom:15px;">${bs.playerWon?'✨ 胜利！ ✨':'💀 败北...'}</div><button class="btn" onclick="Game.afterBattle()">继续</button></div>`;
+                } else if (bs.playerTurn) {
+                    ctrl.innerHTML = this._buildPlayerActionUI();
+                } else {
+                    ctrl.innerHTML =
+                        '<div style="text-align:center;width:100%;padding:30px;color:var(--text-dim);font-size:16px;">⏳ 敌方行动中...</div>';
+                    setTimeout(() => this._executeEnemyTurn(), 600);
+                }
+                this._spawnAmbientDanmaku();
+            },
+            _getSkillDefs() {
+                return {
+                    'fantasy_seal': { id: 'fantasy_seal', name: '梦想封印', icon: '🔴', mpCost: 18, isSpell: true,
+                        execute: (u, t) => ({ damage: Math.max(5, Math.floor(u.atk * 2 * (1 - t.def / 60))), type: 'magic',
+                            fx: 'spell_seal' }) },
+                    'yin_yang_orb': { id: 'yin_yang_orb', name: '阴阳玉', icon: '⚪', mpCost: 14, isSpell: true, execute: (u,
+                        t) => { t.debuffs.push({ icon: '🔻', turns: 2, isDebuff: true, defPenalty: 3, name: '防御降低' }); return {
+                            damage: Math.max(4, Math.floor(u.atk * 1.5 * (1 - t.def / 60))), type: 'magic',
+                        fx: 'yin_yang' }; } },
+                    'divine_barrier': { id: 'divine_barrier', name: '神域结界', icon: '🟣', mpCost: 20, isSpell: true, execute: (
+                        u, t) => { u.shield += Math.floor(u.maxHp * 0.25);
+                            u.hp = Math.min(u.maxHp, u.hp + Math.floor(u.maxHp * 0.1)); return { damage: 0, type: 'buff',
+                                fx: 'barrier' }; } },
+                    'master_spark': { id: 'master_spark', name: '魔炮·究极火花', icon: '🌟', mpCost: 25, isSpell: true,
+                        execute: (u, t) => ({ damage: Math.max(8, Math.floor(u.atk * 2.8 * (1 - t.def / 50))), type: 'magic',
+                            fx: 'master_spark' }) },
+                    'stardust_reverie': { id: 'stardust_reverie', name: '星尘幻想', icon: '✨', mpCost: 16, isSpell: true,
+                        execute: (u, t) => { let d = 0; for (let i = 0; i < 3; i++) d += Math.floor(u.atk * 0.6 * (1 - t
+                                .def / 55)); return { damage: Math.max(6, d), type: 'magic', fx: 'stardust', hits: 3 }; } },
+                    'magic_boost': { id: 'magic_boost', name: '魔力增幅', icon: '💜', mpCost: 12, isSpell: true, execute: (u, t) => { u
+                            .buffs.push({ icon: '⬆', turns: 3, isDebuff: false, atkBonus: 6, name: '攻击提升' }); return { damage: 0,
+                                type: 'buff', fx: 'boost' }; } },
+                    'time_stop': { id: 'time_stop', name: '时停·咲夜的世界', icon: '⏱️', mpCost: 22, isSpell: true, execute: (u,
+                        t) => { t.debuffs.push({ icon: '⏸', turns: 1, isDebuff: true, skipTurn: true, name: '时停' }); return {
+                            damage: Math.max(5, Math.floor(u.atk * 1.6 * (1 - t.def / 55))), type: 'magic',
+                        fx: 'time_stop' }; } },
+                    'knife_barrage': { id: 'knife_barrage', name: '银刃弹幕', icon: '🔪', mpCost: 14, isSpell: true, execute: (
+                        u, t) => { let d = 0; for (let i = 0; i < 5; i++) d += Math.floor(u.atk * 0.4 * (1 - t.def /
+                            60)); return { damage: Math.max(4, d), type: 'physical', fx: 'knives', hits: 5 }; } },
+                    'silver_blade': { id: 'silver_blade', name: '银之刃', icon: '🗡️', mpCost: 16, isSpell: true, execute: (u,
+                        t) => ({ damage: Math.max(6, Math.floor(u.atk * 1.8 * (1 - t.def * 0.7 / 55))), type: 'physical',
+                        fx: 'slash' }) },
+                    'danmaku_burst': { id: 'danmaku_burst', name: '弹幕爆发', icon: '💥', mpCost: 8, execute: (u, t) => ({ damage: Math
+                            .max(3, Math.floor(u.atk * 1.2 * (1 - t.def / 50))), type: 'magic',
+                        fx: 'enemy_danmaku' }) },
+                    'basic_shot': { id: 'basic_shot', name: '弹幕射击', icon: '🔫', mpCost: 0, execute: (u, t) => ({ damage: Math.max(
+                            1, Math.floor(u.atk * 0.9 * (1 - t.def / 45))), type: 'magic', fx: 'small_danmaku' }) },
+                    'boss_danmaku': { id: 'boss_danmaku', name: '终焉弹幕', icon: '💫', mpCost: 10, execute: (u, t) => ({ damage: Math
+                            .max(8, Math.floor(u.atk * 1.6 * (1 - t.def / 55))), type: 'magic',
+                        fx: 'boss_danmaku' }) },
+                    'boss_spell': { id: 'boss_spell', name: '终符·毁灭之光', icon: '☠️', mpCost: 25, execute: (u, t) => ({ damage: Math
+                            .max(15, Math.floor(u.atk * 2.3 * (1 - t.def / 50))), type: 'magic', fx: 'boss_spell' }) },
+                    'boss_curse': { id: 'boss_curse', name: '诅咒之眼', icon: '👁️', mpCost: 15, execute: (u, t) => { t.debuffs.push(
+                        { icon: '🔻', turns: 3, isDebuff: true, atkPenalty: 4, name: '诅咒' }); return { damage: Math.max(5,
+                                Math.floor(u.atk * 1.1 * (1 - t.def / 50))), type: 'magic', fx: 'curse' }; } },
+                };
+            },
+            _buildPlayerActionUI() {
+                const p = this._player;
+                const defs = this._getSkillDefs();
+                const cards = p.skills.map(sid => defs[sid]).filter(Boolean).map(s => {
+                    const can = p.mp >= s.mpCost;
+                    const cls = can ? 'skill-card' : 'skill-card disabled';
+                    const tag = s.isSpell ? '<span class="skill-type spell">符卡</span>' : '';
+                    return `<div class="${cls}" onclick="${can?`Game.playerUseSkill('${s.id}')`:''}">${tag}<div class="skill-name">${s.icon} ${s.name}</div><div class="skill-cost">💎${s.mpCost} · ${s.description||''}</div></div>`;
+                }).join('');
+                return `<div class="battle-actions">${cards}<div class="skill-card" onclick="Game.playerBasicAttack()"><div class="skill-name">👊 通常攻击</div><div class="skill-cost">无消耗</div></div><div class="skill-card" onclick="Game.playerDefend()"><div class="skill-name">🛡 防御</div><div class="skill-cost">护盾·减伤</div></div></div>`;
+            },
+            playerBasicAttack() {
+                if (!this._battleState?.playerTurn || this._battleState.battleOver) return;
+                const dmg = Math.max(1, Math.floor(this._player.atk * (1 - this._battleState.enemy.def / 50)));
+                this._applyDmgEnemy(dmg);
+                this._log(`👊 ${this._player.name} 普通攻击造成 ${dmg} 点伤害`);
+                this._spawnParticles('enemy-sprite', dmg);
+                this._endTurn();
+            },
+            playerDefend() {
+                if (!this._battleState?.playerTurn || this._battleState.battleOver) return;
+                this._player.shield += Math.floor(this._player.maxHp * 0.2);
+                this._player.buffs.push({ icon: '🛡', turns: 1, isDebuff: false, dmgReduction: 0.5, name: '防御姿态' });
+                this._log(`🛡 ${this._player.name} 防御`);
+                this._endTurn();
+            },
+            playerUseSkill(sid) {
+                if (!this._battleState?.playerTurn || this._battleState.battleOver) return;
+                const s = this._getSkillDefs()[sid];
+                if (!s || this._player.mp < s.mpCost) return;
+                this._player.mp -= s.mpCost;
+                const r = s.execute(this._player, this._battleState.enemy);
+                if (r.damage > 0) { this._applyDmgEnemy(r.damage);
+                    this._log(`🎴 ${this._player.name}【${s.name}】${r.damage}伤害${r.hits?'('+r.hits+'连击)':''}`);
+                    r.hits >= 3 ? this._spawnMultiHit('enemy-sprite', r.hits) : this._spawnParticles('enemy-sprite', r
+                        .damage); } else this._log(`✨ ${this._player.name}【${s.name}】`);
+                if (r.fx) this._triggerDanmakuFX(r.fx);
+                this._endTurn();
+            },
+            _applyDmgEnemy(d) {
+                const e = this._battleState.enemy;
+                if (e.shield > 0) { const a = Math.min(e.shield, d);
+                    e.shield -= a;
+                    d -= a; }
+                if (d > 0) { e.hp = Math.max(0, e.hp - d);
+                    this._flash('enemy-sprite'); }
+                if (e.hp <= 0) { e.alive = false;
+                    this._battleState.battleOver = true;
+                    this._battleState.playerWon = true;
+                    this._log(`💥 ${e.name} 被击败！`); }
+            },
+            _applyDmgPlayer(d) {
+                const p = this._player;
+                const db = p.buffs.find(b => b.dmgReduction);
+                if (db) d = Math.floor(d * db.dmgReduction);
+                if (p.shield > 0) { const a = Math.min(p.shield, d);
+                    p.shield -= a;
+                    d -= a; }
+                if (d > 0) { p.hp = Math.max(0, p.hp - d);
+                    this._flash('player-sprite'); }
+                if (p.hp <= 0) { p.alive = false;
+                    this._battleState.battleOver = true;
+                    this._battleState.playerWon = false;
+                    this._log(`💀 ${p.name} 倒下...`); }
+            },
+            _endTurn() {
+                this._battleState.playerTurn = false;
+                this._tickBuffs(this._player);
+                this._tickBuffs(this._battleState.enemy);
+                this.renderBattle();
+                if (this._battleState.battleOver) return;
+                const skip = this._battleState.enemy.debuffs.find(d => d.skipTurn);
+                if (skip) {
+                    this._log(`⏸ ${this._battleState.enemy.name} 被时停！`);
+                    this._battleState.enemy.debuffs = this._battleState.enemy.debuffs.filter(d => d !== skip);
+                    this._battleState.playerTurn = true;
+                    this.renderBattle();
+                }
+            },
+            _executeEnemyTurn() {
+                if (this._battleState.battleOver) return;
+                const e = this._battleState.enemy;
+                const defs = this._getSkillDefs();
+                const usable = e.skills.map(s => defs[s]).filter(Boolean).filter(s => e.mp >= s.mpCost);
+                const skill = (usable.length && Math.random() < 0.7) ? usable[Math.floor(Math.random() * usable.length)] :
+                    defs['basic_shot'];
+                if (skill && e.mp >= skill.mpCost) {
+                    e.mp -= skill.mpCost;
+                    const r = skill.execute(e, this._player);
+                    if (r.damage > 0) { this._applyDmgPlayer(r.damage);
+                        this._log(`💥 ${e.name}【${skill.name}】${r.damage}伤害`);
+                        this._spawnParticles('player-sprite', r.damage); }
+                    if (r.fx) this._triggerDanmakuFX(r.fx);
+                } else {
+                    const d = Math.max(1, Math.floor(e.atk * 0.85 * (1 - this._player.def / 45)));
+                    this._applyDmgPlayer(d);
+                    this._log(`👾 ${e.name} 攻击造成 ${d} 伤害`);
+                    this._spawnParticles('player-sprite', d);
+                }
+                this._tickBuffs(this._player);
+                this._tickBuffs(this._battleState.enemy);
+                e.mp = Math.min(e.maxMp, e.mp + Math.floor(e.maxMp * 0.05));
+                this._player.mp = Math.min(this._player.maxMp, this._player.mp + Math.floor(this._player.maxMp * 0.08));
+                if (!this._battleState.battleOver) this._battleState.playerTurn = true;
+                this.renderBattle();
+            },
+            _tickBuffs(e) { e.buffs = e.buffs.filter(b => { b.turns--; return b.turns > 0; });
+                e.debuffs = e.debuffs.filter(d => { d.turns--; return d.turns > 0; }); },
+            _log(msg) {
+                const arena = document.getElementById('battle-arena');
+                if (arena) { const el = document.createElement('div');
+                    el.className = 'battle-log';
+                    el.textContent = msg;
+                    arena.appendChild(el);
+                    setTimeout(() => el.remove(), 2000); }
+            },
+            afterBattle() {
+                const bs = this._battleState;
+                if (bs.playerWon) {
+                    this._gold += bs.enemy.isBoss ? 60 + this._floorLevel * 20 : 15 + Math.floor(Math.random() * 20);
+                    if (bs.enemy.isBoss) {
+                        this._floorLevel++;
+                        if (this._floorLevel > 3) {
+                            this.setState('result');
+                            document.getElementById('result-screen').innerHTML =
+                                '<div class="result-title victory">🏆 完全通关！</div><button class="btn" onclick="Game.startNewGame()">再次挑战</button>';
+                            return;
+                        }
+                        this.generateMap();
+                    } else if (Math.random() < 0.3) { const a = this._genArtifact();
+                        this._artifacts.push(a);
+                        this._applyArtifact(a); }
+                    this._player.hp = Math.min(this._player.maxHp, this._player.hp + Math.floor(this._player.maxHp *
+                        0.15));
+                    this._player.mp = Math.min(this._player.maxMp, this._player.mp + Math.floor(this._player.maxMp *
+                        0.2));
+                } else {
+                    this.setState('result');
+                    document.getElementById('result-screen').innerHTML =
+                        '<div class="result-title defeat">💀 冒险结束</div><button class="btn" onclick="Game.startNewGame()">重新开始</button>';
+                    return;
+                }
+                this._battleState = null;
+                this.setState('map');
+                this.renderMap();
+            },
+            _genArtifact() {
+                const list = [{ id: 'a1', name: '阴阳玉', icon: '⚪', desc: '攻击力+3', effect: 'atk+3' }, { id: 'a2',
+                    name: '迷你八卦炉', icon: '🔥', desc: '符卡伤害+25%', effect: 'spell_dmg+25' }, { id: 'a3', name: '护符',
+                    icon: '📿', desc: '初始护盾+15%', effect: 'start_shield+15' }, { id: 'a4', name: '月之丝带', icon: '🎀',
+                    desc: '每回合回复3%HP', effect: 'regen+3' }, ];
+                return { ...list[Math.floor(Math.random() * list.length)] };
+            },
+            _applyArtifact(a) {
+                const p = this._player;
+                const e = a.effect;
+                if (e.includes('atk+')) p.atk += parseInt(e.split('+')[1]);
+                if (e.includes('spell_dmg+')) p._spellDmgBonus = (p._spellDmgBonus || 0) + parseInt(e.split('+')[1]) /
+                    100;
+                if (e.includes('start_shield+')) p.shield += Math.floor(p.maxHp * parseInt(e.split('+')[1]) / 100);
+            },
+
+            // 房间
+            resolveRest() {
+                const p = this._player;
+                const hh = Math.floor(p.maxHp * 0.35),
+                    hm = Math.floor(p.maxMp * 0.4);
+                p.hp = Math.min(p.maxHp, p.hp + hh);
+                p.mp = Math.min(p.maxMp, p.mp + hm);
+                document.getElementById('room-screen').innerHTML =
+                    `<div class="room-title">💤 休息点</div><div class="room-desc">回复 ❤${hh} / 💎${hm}</div><button class="btn" onclick="Game.returnToMap()">继续</button>`;
+                this.setState('room');
+            },
+            resolveShop() {
+                const items = [this._genArtifact(), this._genArtifact()];
+                this._shopItems = items;
+                document.getElementById('room-screen').innerHTML =
+                    `<div class="room-title">🛒 香霖堂</div><div class="room-desc">💰 ${this._gold} 金币</div><div class="room-options">${items.map((it,i)=>`<div class="artifact-card" onclick="Game.buyArtifact(${i})"><div class="artifact-icon">${it.icon}</div><div class="artifact-name">${it.name}</div><div class="artifact-desc">${it.desc}</div><div style="color:#f0c060;">💰35</div></div>`).join('')}</div><button class="btn btn-sm" style="margin-top:18px;" onclick="Game.returnToMap()">离开</button>`;
+                this.setState('room');
+            },
+            buyArtifact(i) {
+                if (this._gold < 35) return;
+                this._gold -= 35;
+                const a = this._shopItems[i];
+                this._artifacts.push(a);
+                this._applyArtifact(a);
+                document.getElementById('room-screen').innerHTML =
+                    `<div class="room-title">✅ 购买成功</div><div class="room-desc">获得【${a.name}】</div><button class="btn" onclick="Game.returnToMap()">继续</button>`;
+            },
+            resolveTreasure() {
+                const a = this._genArtifact();
+                this._artifacts.push(a);
+                this._applyArtifact(a);
+                document.getElementById('room-screen').innerHTML =
+                    `<div class="room-title">📦 宝箱！</div><div class="artifact-card"><div class="artifact-icon">${a.icon}</div><div class="artifact-name">${a.name}</div></div><button class="btn" onclick="Game.returnToMap()">继续</button>`;
+                this.setState('room');
+            },
+            resolveEvent() {
+                document.getElementById('room-screen').innerHTML =
+                    '<div class="room-title">❓ 迷之隙间</div><div class="room-desc">一个声音低语...</div><div class="room-options"><button class="btn btn-sm" onclick="Game.resolveEventChoice()">伸手探查</button><button class="btn btn-sm" onclick="Game.returnToMap()">离开</button></div>';
+                this.setState('room');
+            },
+            resolveEventChoice() {
+                const a = this._genArtifact();
+                this._artifacts.push(a);
+                this._applyArtifact(a);
+                document.getElementById('room-screen').innerHTML =
+                    `<div class="room-title">📜 获得【${a.name}】</div><button class="btn" onclick="Game.returnToMap()">继续</button>`;
+            },
+            returnToMap() { this.setState('map');
+                this.renderMap(); },
+
+            // 弹幕特效
+            _danmakuParticles: [],
+            _danmakuAnimId: null,
+            _initDanmakuCanvas() {
+                const c = document.getElementById('danmaku-canvas');
+                c.width = 960;
+                c.height = 640;
+                this._danmakuParticles = [];
+                if (this._danmakuAnimId) cancelAnimationFrame(this._danmakuAnimId);
+                this._danmakuAnimId = requestAnimationFrame(() => this._danmakuLoop());
+            },
+            _spawnAmbientDanmaku() {
+                if (Math.random() < 0.3 && this._state === 'battle') {
+                    const c = document.getElementById('danmaku-canvas');
+                    for (let i = 0; i < 3; i++) this._danmakuParticles.push({ x: Math.random() * c.width, y: Math.random() *
+                            c.height, vx: (Math.random() - 0.5) * 1.5, vy: (Math.random() - 0.5) * 1.5, size: 3 + Math
+                            .random() * 5, color: `hsl(${260+Math.random()*60},70%,${50+Math.random()*30}%)`, life: 180,
+                        alpha: 0.3 });
+                }
+            },
+            _triggerDanmakuFX(fx) {
+                const c = document.getElementById('danmaku-canvas');
+                const cx = c.width / 2,
+                    cy = c.height / 3;
+                const count = fx === 'master_spark' ? 60 : fx === 'boss_spell' ? 80 : fx === 'stardust' ? 35 : fx ===
+                    'knives' ? 25 : 20;
+                const colors = fx === 'master_spark' ? ['#ffdd00', '#ffaa00', '#fff44f'] : fx === 'boss_spell' ? ['#ff0044',
+                    '#ff3366', '#cc0033'
+                ] : ['#ff66aa', '#9966ff', '#ff9966', '#66ccff'];
+                const isPlayer = ['master_spark', 'stardust', 'knives', 'spell_seal', 'yin_yang', 'slash', 'time_stop',
+                    'barrier', 'boost'
+                ].includes(fx);
+                for (let i = 0; i < count; i++) {
+                    const a = (Math.PI * 2 / count) * i + (Math.random() - 0.5) * 0.8;
+                    const spd = 3 + Math.random() * 9;
+                    this._danmakuParticles.push({ x: isPlayer ? c.width * 0.25 : c.width * 0.75, y: cy + (Math.random() -
+                            0.5) * 160, vx: Math.cos(a) * spd * (isPlayer ? 1 : -1), vy: Math.sin(a) * spd, size: 3 +
+                            Math.random() * 8, color: colors[Math.floor(Math.random() * colors.length)], life: 40 + Math
+                            .random() * 50, alpha: 0.7, glow: fx === 'master_spark' || fx === 'boss_spell' });
+                }
+                if (fx === 'master_spark' || fx === 'boss_spell') { const fl = document.createElement('div');
+                    fl.className = 'screen-flash';
+                    document.getElementById('game-container').appendChild(fl);
+                    setTimeout(() => fl.remove(), 350); }
+            },
+            _danmakuLoop() {
+                const c = document.getElementById('danmaku-canvas');
+                const ctx = c.getContext('2d');
+                ctx.clearRect(0, 0, c.width, c.height);
+                this._danmakuParticles = this._danmakuParticles.filter(p => { p.x += p.vx;
+                    p.y += p.vy;
+                    p.life--;
+                    p.alpha *= 0.97; if (p.life <= 0 || p.alpha < 0.02) return false;
+                    ctx.save();
+                    ctx.globalAlpha = p.alpha; if (p.glow) { ctx.shadowColor = p.color;
+                        ctx.shadowBlur = 10; }
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore(); return true; });
+                if (this._danmakuParticles.length > 300) this._danmakuParticles = this._danmakuParticles.slice(-250);
+                if (this._state === 'battle') this._danmakuAnimId = requestAnimationFrame(() => this._danmakuLoop());
+                else { this._danmakuParticles = [];
+                    this._danmakuAnimId = null; }
+            },
+            _flash(id) { const el = document.getElementById(id); if (el) { el.classList.add('hit');
+                    setTimeout(() => el.classList.remove('hit'), 400); } },
+            _spawnParticles(tid, dmg) {
+                const el = document.getElementById(tid); if (!el) return;
+                const r = el.getBoundingClientRect(),
+                    cr = document.getElementById('game-container').getBoundingClientRect();
+                const cx = r.left - cr.left + r.width / 2,
+                    cy = r.top - cr.top;
+                for (let i = 0; i < 8; i++) { const p = document.createElement('div');
+                    p.className = 'particle';
+                    p.textContent = ['💢', '✨', '💥', '⭐'][Math.floor(Math.random() * 4)];
+                    p.style.left = cx + 'px';
+                    p.style.top = cy + 'px';
+                    p.style.setProperty('--dx', (Math.random() - 0.5) * 80 + 'px');
+                    p.style.setProperty('--dy', (Math.random() - 0.5) * 80 - 30 + 'px');
+                    document.getElementById('game-container').appendChild(p);
+                    setTimeout(() => p.remove(), 1200); }
+            },
+            _spawnMultiHit(tid, hits) { for (let h = 0; h < hits; h++) setTimeout(() => this._spawnParticles(tid, 0), h *
+                    100); },
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const c = document.getElementById('danmaku-canvas');
+            c.width = 960;
+            c.height = 640;
+            Game._danmakuParticles = [];
+            for (let i = 0; i < 30; i++) Game._danmakuParticles.push({ x: Math.random() * c.width, y: Math.random() * c
+                    .height, vx: (Math.random() - 0.5) * 0.8, vy: (Math.random() - 0.5) * 0.8 - 0.3, size: 2 + Math.random() *
+                    4, color: `hsl(${260+Math.random()*50},60%,${55+Math.random()*35}%)`, life: 300 + Math.random() * 300,
+                alpha: 0.25, glow: Math.random() < 0.2 });
+            (function loop() {
+                if (Game._state !== 'title' && Game._state !== 'charSelect') { Game._danmakuParticles = []; return; }
+                const ctx = c.getContext('2d');
+                ctx.clearRect(0, 0, c.width, c.height);
+                Game._danmakuParticles = Game._danmakuParticles.filter(p => { p.x += p.vx;
+                    p.y += p.vy; if (p.x < -20) p.x = c.width + 20; if (p.x > c.width + 20) p.x = -20; if (p.y < -
+                        20) p.y = c.height + 20; if (p.y > c.height + 20) p.y = -20;
+                    p.life--; if (p.life <= 0) return false;
+                    ctx.save();
+                    ctx.globalAlpha = p.alpha; if (p.glow) { ctx.shadowColor = p.color;
+                        ctx.shadowBlur = 8; }
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore(); return true; });
+                if (Game._danmakuParticles.length < 25) Game._danmakuParticles.push({ x: Math.random() * c.width, y: c
+                        .height + 10, vx: (Math.random() - 0.5) * 0.8, vy: -(0.3 + Math.random() * 0.8), size: 2 + Math
+                        .random() * 4, color: `hsl(${260+Math.random()*50},60%,${55+Math.random()*35}%)`, life: 300 + Math
+                        .random() * 300, alpha: 0.25, glow: Math.random() < 0.2 });
+                requestAnimationFrame(loop);
+            })();
+        });
+        window.Game = Game;
+    </script>
+</body>
+</html>
